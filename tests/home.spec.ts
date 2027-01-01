@@ -103,6 +103,8 @@ for (const width of [1280, 390]) {
     await expect(titles(page)).toHaveCount(10);
     await expect(page.getByRole("searchbox")).toBeFocused();
     await page.keyboard.press("Shift+Tab");
+    await expect(page.getByRole("combobox", { name: "Order" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
     await expect(filter).toBeFocused();
   });
 }
