@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { format } from "prettier";
@@ -19,7 +19,7 @@ const placeholders = {
 // folder there.
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 
-const usage = `Usage: npm run new-lab -- <id> --from <lab> [--title <text>]
+const usage = `Usage: npm run new-lab -- <id> --from <lab> [--title <text>] [--dry-run]
 Labs to start from: ${catalog.map((lab) => lab.id).join(", ")}`;
 
 // The manifest's own limit for its title, in src/content/index.ts.
@@ -51,10 +51,15 @@ function parse(args: string[]) {
     const { positionals, values } = parseArgs({
       args: rest,
       allowPositionals: true,
-      options: { from: { type: "string" } },
+      options: { from: { type: "string" }, "dry-run": { type: "boolean" } },
     });
     if (positionals.length === 1 && values.from !== undefined)
-      return { id: positionals[0], from: values.from, title };
+      return {
+        id: positionals[0],
+        from: values.from,
+        title,
+        dryRun: values["dry-run"] === true,
+      };
   } catch {
     // An unknown option, or --from without a value.
   }
@@ -121,7 +126,7 @@ export function createFolder(folder: string, files: Record<string, string>) {
 
 /** Copies a shipped lab to a new folder in `labs` and returns the next steps. */
 export async function newLab(args: string[], labs: string) {
-  const { id, from, title } = parse(args);
+  const { id, from, title, dryRun } = parse(args);
   // Checked before the template is read, so a bad title writes nothing.
   if (title !== undefined && (title.trim() === "" || title.trim().length > titleLimit))
     throw new Error(
@@ -150,6 +155,13 @@ export async function newLab(args: string[], labs: string) {
       Object.entries(files).map(([name, text]) => [`labs/${id}/${name}`, text]),
     ),
   );
+  const names = Object.keys(files).map((name) => "  " + name);
+  // A dry run stops here, so the list can be read before anything is written.
+  if (dryRun) {
+    if (existsSync(join(labs, id)))
+      throw new Error(`labs/${id} already exists. Choose another ID.`);
+    return `Would create labs/${id} from ${from}:\n${names.join("\n")}`;
+  }
   try {
     createFolder(join(labs, id), files);
   } catch (error) {
@@ -161,7 +173,6 @@ export async function newLab(args: string[], labs: string) {
     throw error;
   }
 
-  const names = Object.keys(files).map((name) => "  " + name);
   return `Created labs/${id} from ${from}:
 ${names.join("\n")}
 

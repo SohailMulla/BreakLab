@@ -133,7 +133,7 @@ test.each([
 ])("%j gets the usage and the list of labs", async (args: string[]) => {
   const reason = await refusal(...args);
   expect(reason).toMatch(
-    /^Usage: npm run new-lab -- <id> --from <lab> \[--title <text>\]\n/,
+    /^Usage: npm run new-lab -- <id> --from <lab> \[--title <text>\] \[--dry-run\]\n/,
   );
   for (const lab of catalog) expect(reason).toContain(lab.id);
 });
@@ -206,6 +206,39 @@ test.each(["", "   ", "x".repeat(121)])(
     ).toContain("Invalid title");
   },
 );
+
+test("a dry run lists what it would write and changes nothing", async () => {
+  const before = read(root);
+  const output = await newLab(
+    [id, "--from", "vanishing-cart", "--dry-run"],
+    labs,
+  );
+  expect(read(root)).toEqual(before);
+  expect(output).toContain(`Would create labs/${id} from vanishing-cart:`);
+  expect(output).not.toContain("npm test");
+
+  const written = await newLab([id, "--from", "vanishing-cart"], labs);
+  for (const name of Object.keys(read(join(labs, id))))
+    expect(output).toContain(name);
+  for (const name of Object.keys(read(join(labs, id))))
+    expect(written).toContain(name);
+});
+
+test("a dry run keeps the template and ID errors", async () => {
+  expect(await refusal(id, "--from", "missing", "--dry-run")).toContain(
+    `Unknown lab "missing"`,
+  );
+  expect(
+    await refusal("My-lab", "--from", "vanishing-cart", "--dry-run"),
+  ).toContain("Invalid lab ID");
+});
+
+test("a dry run refuses a folder that already exists", async () => {
+  mkdirSync(join(labs, id));
+  expect(await refusal(id, "--from", "vanishing-cart", "--dry-run")).toBe(
+    `labs/${id} already exists. Choose another ID.`,
+  );
+});
 
 test.each(["stale-search", id])(
   "an existing labs/%s keeps its content",
