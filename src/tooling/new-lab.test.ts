@@ -132,7 +132,9 @@ test.each([
   [["my-lab", "--form", "vanishing-cart"]],
 ])("%j gets the usage and the list of labs", async (args: string[]) => {
   const reason = await refusal(...args);
-  expect(reason).toMatch(/^Usage: npm run new-lab -- <id> --from <lab>\n/);
+  expect(reason).toMatch(
+    /^Usage: npm run new-lab -- <id> --from <lab> \[--title <text>\]\n/,
+  );
   for (const lab of catalog) expect(reason).toContain(lab.id);
 });
 
@@ -160,6 +162,30 @@ test.each(["con", "aux", "nul", "com1", "lpt9"])(
     expect(await refusal(device, "--from", "vanishing-cart")).toContain(
       "Windows cannot use",
     );
+  },
+);
+
+test("a starter takes the title it is given", async () => {
+  await newLab(
+    [id, "--from", "vanishing-cart", "--title", "  Cart that hides a row  "],
+    labs,
+  );
+  const manifest = JSON.parse(read(join(labs, id))["manifest.json"]);
+  expect(manifest.title).toBe("Cart that hides a row");
+});
+
+test("a starter without a title keeps the placeholder", async () => {
+  await newLab([id, "--from", "vanishing-cart"], labs);
+  const manifest = JSON.parse(read(join(labs, id))["manifest.json"]);
+  expect(manifest.title).toBe("TODO: Name your lab");
+});
+
+test.each(["", "   ", "x".repeat(121)])(
+  "the title %j is refused",
+  async (title) => {
+    expect(
+      await refusal(id, "--from", "vanishing-cart", "--title", title),
+    ).toContain("Invalid title");
   },
 );
 

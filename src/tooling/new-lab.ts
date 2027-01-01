@@ -19,18 +19,21 @@ const placeholders = {
 // folder there.
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 
-const usage = `Usage: npm run new-lab -- <id> --from <lab>
+const usage = `Usage: npm run new-lab -- <id> --from <lab> [--title <text>]
 Labs to start from: ${catalog.map((lab) => lab.id).join(", ")}`;
+
+// The manifest's own limit for its title, in src/content/index.ts.
+const titleLimit = 120;
 
 function parse(args: string[]) {
   try {
     const { positionals, values } = parseArgs({
       args,
       allowPositionals: true,
-      options: { from: { type: "string" } },
+      options: { from: { type: "string" }, title: { type: "string" } },
     });
     if (positionals.length === 1 && values.from !== undefined)
-      return { id: positionals[0], from: values.from };
+      return { id: positionals[0], from: values.from, title: values.title };
   } catch {
     // An unknown option, or --from without a value.
   }
@@ -42,7 +45,11 @@ function json(value: unknown) {
   return format(JSON.stringify(value, null, 2), { parser: "json" });
 }
 
-async function starter(id: string, read: (name: string) => string) {
+async function starter(
+  id: string,
+  read: (name: string) => string,
+  title?: string,
+) {
   const candidates: { id: string }[] = JSON.parse(read("candidates.json"));
   const fixtures: { outcomes: object }[] = JSON.parse(read("fixtures.json"));
   const patches = new Map(candidates.map((c, i) => [c.id, `patch-${i + 1}`]));
@@ -53,6 +60,7 @@ async function starter(id: string, read: (name: string) => string) {
       id,
       revision: 1,
       ...placeholders,
+      ...(title === undefined ? {} : { title }),
       // Leaves the key out. These people did not work on the new lab.
       credits: undefined,
     }),
@@ -92,7 +100,12 @@ export function createFolder(folder: string, files: Record<string, string>) {
 
 /** Copies a shipped lab to a new folder in `labs` and returns the next steps. */
 export async function newLab(args: string[], labs: string) {
-  const { id, from } = parse(args);
+  const { id, from, title } = parse(args);
+  // Checked before the template is read, so a bad title writes nothing.
+  if (title !== undefined && (title.trim() === "" || title.trim().length > titleLimit))
+    throw new Error(
+      `Invalid title ${JSON.stringify(title)}. Use 1 to ${titleLimit} characters.`,
+    );
   // Check both names before they become part of a path.
   if (!labId.safeParse(id).success)
     throw new Error(
@@ -105,8 +118,10 @@ export async function newLab(args: string[], labs: string) {
   if (!catalog.some((lab) => lab.id === from))
     throw new Error(`Unknown lab ${JSON.stringify(from)}.\n${usage}`);
 
-  const files = await starter(id, (name) =>
-    readFileSync(join(labs, from, name), "utf8"),
+  const files = await starter(
+    id,
+    (name) => readFileSync(join(labs, from, name), "utf8"),
+    title?.trim(),
   );
   // Throws if the app could not load the new lab. Nothing is written yet.
   decodeCatalog(
