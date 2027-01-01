@@ -25,15 +25,36 @@ Labs to start from: ${catalog.map((lab) => lab.id).join(", ")}`;
 // The manifest's own limit for its title, in src/content/index.ts.
 const titleLimit = 120;
 
+// parseArgs refuses an operand that starts with a hyphen, and a title like
+// "-1 items" is a real title. Taking --title out first keeps that operand
+// while still refusing a missing one.
+function splitTitle(args: string[]) {
+  const rest: string[] = [];
+  let title: string | undefined;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (arg === "--title") {
+      const value = args[index + 1];
+      // A missing operand, or the next option, is not a title.
+      if (value === undefined || value.startsWith("--")) throw new Error(usage);
+      title = value;
+      index++;
+    } else if (arg.startsWith("--title=")) title = arg.slice("--title=".length);
+    else rest.push(arg);
+  }
+  return { rest, title };
+}
+
 function parse(args: string[]) {
   try {
+    const { rest, title } = splitTitle(args);
     const { positionals, values } = parseArgs({
-      args,
+      args: rest,
       allowPositionals: true,
-      options: { from: { type: "string" }, title: { type: "string" } },
+      options: { from: { type: "string" } },
     });
     if (positionals.length === 1 && values.from !== undefined)
-      return { id: positionals[0], from: values.from, title: values.title };
+      return { id: positionals[0], from: values.from, title };
   } catch {
     // An unknown option, or --from without a value.
   }

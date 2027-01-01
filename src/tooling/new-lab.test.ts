@@ -180,6 +180,24 @@ test("a starter without a title keeps the placeholder", async () => {
   expect(manifest.title).toBe("TODO: Name your lab");
 });
 
+test("a title may start with a hyphen", async () => {
+  await newLab(
+    [id, "--from", "vanishing-cart", "--title", "-1 items"],
+    labs,
+  );
+  const manifest = JSON.parse(read(join(labs, id))["manifest.json"]);
+  expect(manifest.title).toBe("-1 items");
+});
+
+test("--title without an operand still gets the usage", async () => {
+  expect(await refusal(id, "--from", "vanishing-cart", "--title")).toMatch(
+    /^Usage: npm run new-lab/,
+  );
+  expect(
+    await refusal(id, "--title", "--from", "vanishing-cart"),
+  ).toMatch(/^Usage: npm run new-lab/);
+});
+
 test.each(["", "   ", "x".repeat(121)])(
   "the title %j is refused",
   async (title) => {
