@@ -5,25 +5,38 @@ function parseArgs(args: string[]): {
   target: string;
   folder: boolean;
   format: "text" | "json";
+  fixture?: string;
 } {
-  const usage = "Usage: npm run report -- <lab-id> [--json] | --folder <path> [--json]";
+  const usage =
+    "Usage: npm run report -- <lab-id> [--json] [--fixture <id>] | --folder <path> [--json]";
   let format: "text" | "json" = "text";
   let folder = false;
+  let fixture: string | undefined;
   const positional: string[] = [];
 
-  for (const arg of args) {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
     if (arg === "--json") format = "json";
     else if (arg === "--folder") folder = true;
+    else if (arg === "--fixture") {
+      const value = args[index + 1];
+      if (value === undefined || value.startsWith("-"))
+        throw new Error(`--fixture needs a fixture ID. ${usage}`);
+      fixture = value;
+      index++;
+    } else if (arg.startsWith("--fixture=")) fixture = arg.slice("--fixture=".length);
     else if (arg.startsWith("-")) throw new Error(`Unknown flag "${arg}". ${usage}`);
     else positional.push(arg);
   }
 
   if (positional.length !== 1) throw new Error(usage);
-  return { target: positional[0], folder, format };
+  if (folder && fixture !== undefined)
+    throw new Error(`--folder reports a whole lab, so --fixture does not apply. ${usage}`);
+  return { target: positional[0], folder, format, fixture };
 }
 
 try {
-  const { target, folder, format } = parseArgs(process.argv.slice(2));
+  const { target, folder, format, fixture } = parseArgs(process.argv.slice(2));
 
   // Let Vite expand the catalog's raw file glob just as it does in the audit tests.
   const { module } = await runnerImport<typeof import("./fixture-report")>(
@@ -31,7 +44,7 @@ try {
   );
   const { status, output } = folder
     ? await module.reportFolder(target, { format })
-    : await module.report(target, undefined, { format });
+    : await module.report(target, undefined, { format, fixture });
   if (status) console.error(output);
   else console.log(output);
   process.exitCode = status;
