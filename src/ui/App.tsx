@@ -16,6 +16,7 @@ import {
   GitPullRequest,
 } from "lucide-react";
 import { catalog, type Lab } from "../content";
+import { libraryOrders, orderLabels, orderLabs, type LibraryOrder } from "./libraryOrder";
 import {
   load,
   onWrite,
@@ -133,11 +134,12 @@ function completion(lab: Lab) {
 }
 // Filters stay on the history entry so Back restores them; new visits show all.
 function savedFilters() {
-  const { difficulty, search, completion } = history.state ?? {};
+  const { difficulty, search, completion, order } = history.state ?? {};
   return {
     difficulty: difficulties.includes(difficulty) ? difficulty : "All",
     search: typeof search === "string" ? search : "",
     completion: completions.includes(completion) ? completion : "All",
+    order: libraryOrders.includes(order) ? (order as LibraryOrder) : "recommended",
   };
 }
 
@@ -149,10 +151,14 @@ function Library({ directory = false }: { directory?: boolean }) {
   const [completionFilter, setCompletionFilter] = useState(
     saved?.completion ?? "All",
   );
+  const [order, setOrder] = useState<LibraryOrder>(
+    saved?.order ?? "recommended",
+  );
   const pendingSave = useRef<{
     difficulty: string;
     search: string;
     completion: string;
+    order: LibraryOrder;
   } | null>(
     null,
   );
@@ -165,12 +171,14 @@ function Library({ directory = false }: { directory?: boolean }) {
     nextDifficulty: string,
     nextSearch: string,
     nextCompletion: string,
+    nextOrder: LibraryOrder = order,
   ) => {
     if (!directory) return;
     pendingSave.current = {
       difficulty: nextDifficulty,
       search: nextSearch,
       completion: nextCompletion,
+      order: nextOrder,
     };
     queueMicrotask(flushSave);
   };
@@ -204,6 +212,8 @@ function Library({ directory = false }: { directory?: boolean }) {
     saveFilters("All", "", "All");
     searchRef.current?.focus();
   };
+  // The catalog order is the default; the title order sorts the filtered list.
+  const ordered = orderLabs(filtered, order);
   const resultSummary = resultCountText(filtered.length);
   return (
     <section
@@ -252,6 +262,25 @@ function Library({ directory = false }: { directory?: boolean }) {
           </label>
         )}
         {directory && (
+          <label>
+            Order{" "}
+            <select
+              value={order}
+              onChange={(e) => {
+                const next = e.target.value as LibraryOrder;
+                setOrder(next);
+                saveFilters(difficulty, search, completionFilter, next);
+              }}
+            >
+              {libraryOrders.map((value) => (
+                <option key={value} value={value}>
+                  {orderLabels[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {directory && (
           <input
             ref={searchRef}
             type="search"
@@ -292,7 +321,7 @@ function Library({ directory = false }: { directory?: boolean }) {
         )
       )}
       <div className={s.cards}>
-        {filtered.map((lab) => {
+        {ordered.map((lab) => {
           const p = load(lab);
           const target = !next(p)
             ? "debrief"
