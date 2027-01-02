@@ -352,6 +352,22 @@ describe("sweeps with no candidate work", () => {
     expect(text).not.toContain("| Outcome | Count |");
   });
 
+  it("keeps the in-window count when every claim is still inside the window", () => {
+    const text = formatSweepSummary({
+      inspected: 0,
+      insideWindow: 3,
+      protected: 0,
+      unverifiable: 0,
+      released: 0,
+      failed: [],
+    });
+
+    expect(text).toContain("No claim is past the 5-day inactivity window");
+    expect(text).toContain("3 claim(s) are still inside it");
+    expect(text).toContain("Still inside the 5-day inactivity window");
+    expect(text).not.toContain("No candidate work found");
+  });
+
   it("still reports a failure when the sweep could not run", () => {
     const text = formatSweepSummary({
       inspected: 0,
