@@ -134,13 +134,13 @@ function noticeTime(comments: ClaimComment[], login: string) {
   return notice ? Date.parse(notice.created_at) : NaN;
 }
 
-async function expireIssue(
+async function sweepIssue(
   api: ExpiryApi,
   issue: ClaimIssue,
   now: number,
-): Promise<Tally> {
-  const tally = emptyTally();
-  if (!claimable(issue) || !issue.assignees.length) return tally;
+  tally: Tally,
+): Promise<void> {
+  if (!claimable(issue) || !issue.assignees.length) return;
   const comments = await api.listComments(issue.number);
   for (const { login } of issue.assignees) {
     const noticed = noticeTime(comments, login);
@@ -213,6 +213,24 @@ async function expireIssue(
       `@${login} Your assignment was released after three days without a linked open or merged pull request from you. This issue no longer counts toward your assignment limit.`,
     );
   }
+}
+
+/** Tallies one issue's sweep, and carries whatever it already counted when a
+ * later call fails: a release that did happen must still show up in the summary
+ * even though the run fails. */
+async function expireIssue(
+  api: ExpiryApi,
+  issue: ClaimIssue,
+  now: number,
+): Promise<Tally> {
+  const tally = emptyTally();
+  try {
+    await sweepIssue(api, issue, now, tally);
+  } catch (error) {
+    if (error && typeof error === "object")
+      (error as { tally?: Tally }).tally = tally;
+    throw error;
+  }
   return tally;
 }
 
@@ -232,6 +250,11 @@ export async function expireAssignments(
         for (const key of Object.keys(emptyTally()) as (keyof Tally)[])
           summary[key] += result.value[key];
       } else {
+        // A rejected issue keeps the tally of the releases it already made.
+        const partial = (result.reason as { tally?: Tally } | null)?.tally;
+        if (partial)
+          for (const key of Object.keys(emptyTally()) as (keyof Tally)[])
+            summary[key] += partial[key];
         summary.failed.push(`#${batch[index].number}: ${String(result.reason)}`);
       }
     });

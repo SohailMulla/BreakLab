@@ -231,6 +231,17 @@ describe("expiring idle self-assign claims", () => {
     rmSync(path, { force: true });
   });
 
+  it("keeps the release it already made when the notice comment fails", async () => {
+    const api = setup();
+    api.reply.mockRejectedValue(Error("comment failed"));
+    const failure = await expireAssignments(api, now).catch((error) => error);
+    expect(failure).toBeInstanceOf(ExpirySweepError);
+    const summary = (failure as ExpirySweepError).summary;
+    expect(summary.released).toBe(1);
+    expect(summary.inspected).toBe(1);
+    expect(summary.failed).toEqual(["#42: Error: comment failed"]);
+  });
+
   it("carries the tally when the sweep fails on a read error", async () => {
     const api = setup();
     api.getIssue.mockRejectedValue(Error("GitHub lookup failed"));
@@ -243,6 +254,36 @@ describe("expiring idle self-assign claims", () => {
     expect(formatSweepSummary(summary)).toContain(
       "The sweep failed on 1 issue(s): #42",
     );
+  });
+
+  it("keeps a claim whose unassign shares the confirmation's second", async () => {
+    const api = setup();
+    api.listEvents.mockResolvedValue([
+      { ...event, created_at: notified },
+      { ...event, event: "unassigned", created_at: notified },
+    ]);
+    await expireAssignments(api, now);
+    expect(api.unassign).not.toHaveBeenCalled();
+  });
+
+  it("keeps a claim reassigned inside the confirmation's second", async () => {
+    const api = setup();
+    api.listEvents.mockResolvedValue([
+      { ...event, created_at: notified },
+      { ...event, event: "unassigned", created_at: notified },
+      { ...event, event: "assigned", created_at: notified },
+    ]);
+    await expireAssignments(api, now);
+    expect(api.unassign).not.toHaveBeenCalled();
+  });
+
+  it("still releases a claim whose events are uniquely dated", async () => {
+    const api = setup();
+    api.listEvents.mockResolvedValue([
+      { ...event, created_at: "2027-01-01T09:59:00Z" },
+    ]);
+    await expireAssignments(api, now);
+    expect(api.unassign).toHaveBeenCalledExactlyOnceWith(42, "Learner");
   });
 
   it("does not announce a release GitHub did not confirm", async () => {
