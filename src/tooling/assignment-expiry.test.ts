@@ -155,6 +155,36 @@ describe("expiring idle self-assign claims", () => {
     expect(api.unassign).not.toHaveBeenCalled();
   });
 
+  it("keeps a claim whose unassign shares the confirmation's second", async () => {
+    const api = setup();
+    api.listEvents.mockResolvedValue([
+      { ...event, created_at: notified },
+      { ...event, event: "unassigned", created_at: notified },
+    ]);
+    await expireAssignments(api, now);
+    expect(api.unassign).not.toHaveBeenCalled();
+  });
+
+  it("keeps a claim reassigned inside the confirmation's second", async () => {
+    const api = setup();
+    api.listEvents.mockResolvedValue([
+      { ...event, created_at: notified },
+      { ...event, event: "unassigned", created_at: notified },
+      { ...event, event: "assigned", created_at: notified },
+    ]);
+    await expireAssignments(api, now);
+    expect(api.unassign).not.toHaveBeenCalled();
+  });
+
+  it("still releases a claim whose events are uniquely dated", async () => {
+    const api = setup();
+    api.listEvents.mockResolvedValue([
+      { ...event, created_at: "2027-01-01T09:59:00Z" },
+    ]);
+    await expireAssignments(api, now);
+    expect(api.unassign).toHaveBeenCalledExactlyOnceWith(42, "Learner");
+  });
+
   it("does not announce a release GitHub did not confirm", async () => {
     const api = setup();
     api.unassign.mockResolvedValue(false);
