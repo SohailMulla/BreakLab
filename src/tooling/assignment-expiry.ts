@@ -1,4 +1,4 @@
-const claimDurationMs = 72 * 60 * 60 * 1000;
+export const claimDurationMs = 72 * 60 * 60 * 1000;
 const actionsBot = "github-actions[bot]";
 
 export const expiryNotice =

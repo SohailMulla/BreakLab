@@ -12,7 +12,7 @@ Check [open issues](https://github.com/d1vyom/BreakLab/issues) and [active pull 
 
 If you're contributing through [SWoC27](https://github.com/d1vyom/BreakLab/labels/SWoC27) or [woc-2027](https://github.com/d1vyom/BreakLab/labels/woc-2027), use your program's issue list and mention the program when you share your approach. You can claim up to five open BreakLab issues at a time across both programs. Manual assignments count toward that limit. Closing an issue or being unassigned frees a slot. If someone is already assigned or has opened a PR, pick another issue or ask a maintainer.
 
-For a new `/assign` claim, open a PR that links to the issue within three days of the bot's confirmation. Use `Closes #123` in the PR description for a complete fix, or reference the issue number for a partial PR. A linked draft is fine. The bot checks hourly and releases the claim if it finds no linked open or merged PR from you. Existing assignments and assignments made by a maintainer are outside this rule.
+For a new `/assign` claim, open a PR that links to the issue within three days of the bot's confirmation. Use `Closes #123` in the PR description for a complete fix, or reference the issue number for a partial PR. A linked draft is fine. The confirmation shows that exact three-day mark in your own timezone. The check runs hourly and releases the claim when it finds no linked open or merged PR from you, so the release lands at the first run after that mark; treat the shown time as the deadline and open the PR before it. Existing assignments and assignments made by a maintainer are outside this rule.
 
 These are example scopes. Check availability on GitHub.
 

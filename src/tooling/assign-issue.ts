@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import {
+  claimDurationMs,
   claimMarker,
   expireAssignments,
   expiryNotice,
@@ -51,9 +52,17 @@ function unavailable(issue: Issue, login: string) {
     return "A maintainer needs to assign this issue. Look for the `self-assign` label to claim another issue.";
 }
 
+/** The exact three-day mark in the reader's own timezone, plus the reason the
+ * release can arrive later than it: the sweep runs hourly. */
+function deadlineNotice(now: Date) {
+  const due = Math.floor((now.getTime() + claimDurationMs) / 1000);
+  return `The linked pull request is due by <t:${due}:f> (<t:${due}:R>). The sweep runs hourly, so the assignment is released at the first sweep after that unless a linked open or merged pull request exists.`;
+}
+
 export async function handleAssignment(
   event: AssignmentEvent,
   api: AssignmentApi,
+  now = new Date(),
 ) {
   const { issue, action, comment } = event;
   const command = comment.body.trim();
@@ -123,7 +132,8 @@ export async function handleAssignment(
     confirmed
       ? "Assigned to @" +
           login +
-          ". Please share your approach here before opening a PR."
+          ". Please share your approach here before opening a PR.\n\n" +
+          deadlineNotice(now)
       : "GitHub could not assign you to this issue. Please ask a maintainer for help.",
     confirmed,
   );

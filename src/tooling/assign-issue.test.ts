@@ -23,6 +23,12 @@ const replyFooter =
 const assignFooter =
   "When you claim an issue, open a pull request linked to it within 3 days. If there’s no linked open or merged pull request from you, the bot will release your assignment.\n\n" +
   replyFooter;
+const fixedNow = new Date("2027-01-02T07:00:00Z");
+const deadlineAt = Math.floor((fixedNow.getTime() + 72 * 60 * 60 * 1000) / 1000);
+const deadlineLine =
+  `The linked pull request is due by <t:${deadlineAt}:f> (<t:${deadlineAt}:R>). ` +
+  "The sweep runs hourly, so the assignment is released at the first sweep after that unless a linked open or merged pull request exists.";
+
 const confirmedFooter =
   assignFooter + "\n\n<!-- breaklab-assignment-expiry:v1:learner -->";
 
@@ -169,12 +175,14 @@ describe("/assign", () => {
       { number: 13 },
       { number: 20, pull_request: {} },
     ]);
-    await handleAssignment(event, api);
+    await handleAssignment(event, api, fixedNow);
     expect(api.listAssigned).toHaveBeenCalledWith("learner", 1);
     expect(api.assign).toHaveBeenCalledWith(23, "learner");
     expect(api.reply).toHaveBeenCalledWith(
       23,
       "Assigned to @learner. Please share your approach here before opening a PR.\n\n" +
+        deadlineLine +
+        "\n\n" +
         confirmedFooter,
     );
   });
@@ -435,7 +443,11 @@ describe("GitHub adapter for /assign", () => {
       .mockResolvedValueOnce(Response.json({}, { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await handleAssignment(event, githubApi("d1vyom/BreakLab", "test-token"));
+    await handleAssignment(
+      event,
+      githubApi("d1vyom/BreakLab", "test-token"),
+      fixedNow,
+    );
 
     expect(sent(fetchMock)).toEqual([
       ["GET", repo + "/issues/23", undefined],
@@ -449,6 +461,8 @@ describe("GitHub adapter for /assign", () => {
         {
           body:
             "Assigned to @learner. Please share your approach here before opening a PR.\n\n" +
+            deadlineLine +
+            "\n\n" +
             confirmedFooter,
         },
       ],
@@ -543,5 +557,46 @@ describe("GitHub adapter for claim expiry", () => {
     await expect(
       githubApi("d1vyom/BreakLab", "test-token").listLinkedPulls(23),
     ).rejects.toThrow("Could not verify linked pull requests for #23");
+  });
+});
+
+describe("the claim deadline in the confirmation", () => {
+  it("shows the exact three-day mark only on a successful new claim", async () => {
+    const api = setup();
+    await handleAssignment(event, api, fixedNow);
+    const body = api.reply.mock.calls[0][1] as string;
+    expect(body).toContain(deadlineLine);
+    // The notice stays above the WhatsApp line and the star line.
+    expect(body.indexOf(deadlineLine)).toBeLessThan(
+      body.indexOf("Please join the [BreakLab WhatsApp discussion group]"),
+    );
+    expect(body.indexOf(deadlineLine)).toBeLessThan(
+      body.indexOf("Also, A star on this repository would be appreciated!"),
+    );
+  });
+
+  it("leaves a refusal without a deadline", async () => {
+    const api = setup();
+    api.getIssue.mockResolvedValue({ ...open, assignees: [{ login: "learner" }] });
+    await handleAssignment(event, api, fixedNow);
+    const body = api.reply.mock.calls[0][1] as string;
+    expect(body).not.toContain("due by");
+    expect(body).toContain("You’re already assigned to this issue.");
+  });
+
+  it("leaves the /unassign reply unchanged", async () => {
+    const api = setup();
+    api.getIssue.mockResolvedValue({ ...open, assignees: [{ login: "learner" }] });
+    await handleAssignment(
+      { ...event, comment: { ...event.comment, body: "/unassign" } },
+      api,
+      fixedNow,
+    );
+    const body = api.reply.mock.calls[0][1] as string;
+    expect(body).not.toContain("due by");
+    expect(body).toBe(
+      "You’re no longer assigned to this issue. Your assignment slot is now free.\n\n" +
+        replyFooter,
+    );
   });
 });
