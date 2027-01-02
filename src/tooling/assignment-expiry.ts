@@ -80,15 +80,21 @@ export function formatSweepSummary(summary: SweepSummary) {
     ["Kept as unverifiable", summary.unverifiable],
     [`Still inside the ${inactivityDays}-day inactivity window`, summary.insideWindow],
   ] as const;
+  const nothingToDo = summary.inspected === 0 && summary.failed.length === 0;
   const lines = [
     "### Assignment expiry sweep",
     "",
-    `Examined ${summary.inspected} claim(s) past the ${inactivityDays}-day inactivity window.`,
-    "",
-    "| Outcome | Count |",
-    "| --- | --- |",
-    ...rows.map(([label, count]) => `| ${label} | ${count} |`),
+    nothingToDo
+      ? `No candidate work found: no open self-assign claim is past the ${inactivityDays}-day inactivity window, so nothing was examined or changed.`
+      : `Examined ${summary.inspected} claim(s) past the ${inactivityDays}-day inactivity window.`,
   ];
+  if (!nothingToDo)
+    lines.push(
+      "",
+      "| Outcome | Count |",
+      "| --- | --- |",
+      ...rows.map(([label, count]) => `| ${label} | ${count} |`),
+    );
   if (summary.unverifiable)
     lines.push(
       "",

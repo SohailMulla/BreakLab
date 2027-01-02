@@ -327,3 +327,42 @@ describe("expiring idle self-assign claims", () => {
     expect(api.reply).not.toHaveBeenCalled();
   });
 });
+
+describe("sweeps with no candidate work", () => {
+  it("reports that nothing was found and changes nothing", async () => {
+    const api = setup();
+    api.listClaimableIssues.mockResolvedValue([]);
+
+    const summary = await expireAssignments(api, now);
+
+    expect(summary).toEqual({
+      inspected: 0,
+      insideWindow: 0,
+      protected: 0,
+      unverifiable: 0,
+      released: 0,
+      failed: [],
+    });
+    expect(api.unassign).not.toHaveBeenCalled();
+    expect(api.reply).not.toHaveBeenCalled();
+
+    const text = formatSweepSummary(summary);
+    expect(text).toContain("No candidate work found");
+    expect(text).not.toContain("The sweep failed");
+    expect(text).not.toContain("| Outcome | Count |");
+  });
+
+  it("still reports a failure when the sweep could not run", () => {
+    const text = formatSweepSummary({
+      inspected: 0,
+      insideWindow: 0,
+      protected: 0,
+      unverifiable: 0,
+      released: 0,
+      failed: ["42: 500 Server Error"],
+    });
+
+    expect(text).toContain("The sweep failed on 1 issue(s)");
+    expect(text).not.toContain("No candidate work found");
+  });
+});
